@@ -904,6 +904,14 @@ void SHandposeTimelineWidget::Construct(const FArguments& arguments)
                 .Text(LOCTEXT("LoadPrompt", "Load an animation to generate segments."))
                 .ColorAndOpacity(FSlateColor::UseSubduedForeground())
             ]
+            + SHorizontalBox::Slot()
+            .FillWidth(0.55f)
+            .VAlign(VAlign_Center)
+            .Padding(12.0f, 0.0f)
+            [
+                SAssignNew(glossText, STextBlock)
+                .OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+            ]
         ]
         + SVerticalBox::Slot()
         .FillHeight(1.0f)
@@ -2462,6 +2470,8 @@ void SHandposeTimelineWidget::onZoomWheel(const float wheelDelta)
 
 void SHandposeTimelineWidget::loadAnimation(UAnimSequenceBase* animation)
 {
+    glossLookup.cancel();
+    glossText->SetText(FText::GetEmpty());
     resetWording();
     invalidateCandidateCache();
     loadedAnimation = animation;
@@ -2491,6 +2501,13 @@ void SHandposeTimelineWidget::loadAnimation(UAnimSequenceBase* animation)
     }
 
     animationNameText->SetText(FText::FromString(animation->GetName()));
+    glossText->SetText(LOCTEXT("GlossLookupPending", "Looking up gloss…"));
+    glossLookup.lookup(animation->GetName(), [this](FString gloss)
+    {
+        glossText->SetText(gloss.IsEmpty()
+            ? LOCTEXT("GlossLookupFailed", "failed lookup")
+            : FText::Format(LOCTEXT("GlossLookupResult", "Gloss: {0}"), FText::FromString(gloss)));
+    });
     FString errorMessage;
     if (!generateSegments(
             *animation,
@@ -2523,6 +2540,8 @@ void SHandposeTimelineWidget::loadAnimation(UAnimSequenceBase* animation)
 
 void SHandposeTimelineWidget::resetSession()
 {
+    glossLookup.cancel();
+    glossText->SetText(FText::GetEmpty());
     resetWording();
     invalidateCandidateCache();
     if (const TSharedPtr<SWindow> pickerWindow = handshapePickerWindow.Pin())

@@ -4,6 +4,7 @@
 #include "Components/AudioComponent.h"
 #include "FaceTouchCorrectionTypes.h"
 #include "HandposeAssignment.h"
+#include "Gloss/HandposeGlossLookup.h"
 #include "HandshapeCandidate.h"
 #include "HandposeTimelineSegment.h"
 #include "UObject/StrongObjectPtr.h"
@@ -267,6 +268,8 @@ private:
     int32 pendingFaceTouchFrame = INDEX_NONE;
     TSharedPtr<STextBlock> configNameText;
     TSharedPtr<STextBlock> animationNameText;
+    TSharedPtr<STextBlock> glossText;
+    FHandposeGlossLookup glossLookup;
     TSharedPtr<STextBlock> actorNameText;
     TSharedPtr<STextBlock> statusText;
     TSharedPtr<STextBlock> speedText;

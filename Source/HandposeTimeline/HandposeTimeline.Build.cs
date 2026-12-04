@@ -31,6 +31,7 @@ public class HandposeTimeline : ModuleRules
                 "FaceTouchCorrectionEditor",
                 "HandshapeSegmentationAdapter",
                 "HandposeTimelineDecisionData",
+                "HTTP",
                 "InputCore",
                 "PropertyEditor",
                 "SemanticPatchProximity",

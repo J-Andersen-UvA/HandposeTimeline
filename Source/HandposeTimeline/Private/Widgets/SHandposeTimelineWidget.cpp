@@ -1136,6 +1136,26 @@ void SHandposeTimelineWidget::refreshExtensions()
 
     for (const TSharedRef<IHandposeTimelineExtension>& extension : module->getExtensions())
     {
+        const TWeakPtr<IHandposeTimelineExtension> weakExtension = extension;
+        context.reportSelection = [weakWidget, weakExtension](const bool hasSelection)
+        {
+            const TSharedPtr<SHandposeTimelineWidget> widget = weakWidget.Pin();
+            const TSharedPtr<IHandposeTimelineExtension> selected = weakExtension.Pin();
+            if (!widget || !selected)
+            {
+                return;
+            }
+            if (hasSelection && widget->selectedExtension.Pin() != selected)
+            {
+                widget->clearTimelineSelection();
+                widget->selectedExtension = selected;
+                widget->refreshTimeline();
+            }
+            else if (!hasSelection && widget->selectedExtension.Pin() == selected)
+            {
+                widget->selectedExtension.Reset();
+            }
+        };
         extension->updateContext(context);
     }
 }
@@ -1158,16 +1178,13 @@ FReply SHandposeTimelineWidget::OnPreviewKeyDown(
     }
     if (keyEvent.GetKey() == EKeys::Delete)
     {
-        if (const IHandposeTimelineModule* module =
-            FModuleManager::GetModulePtr<IHandposeTimelineModule>(TEXT("HandposeTimeline")))
+        if (const TSharedPtr<IHandposeTimelineExtension> extension = selectedExtension.Pin())
         {
-            for (const TSharedRef<IHandposeTimelineExtension>& extension : module->getExtensions())
+            if (!extension->isEnabled() || !extension->deleteSelection())
             {
-                if (extension->isEnabled() && extension->deleteSelection())
-                {
-                    return FReply::Handled();
-                }
+                clearTimelineSelection();
             }
+            return FReply::Handled();
         }
         const TArray<FFaceTouchCorrectionBlock>& corrections =
             getFaceTouchCorrections(selectedHandSide);
@@ -1323,6 +1340,10 @@ FReply SHandposeTimelineWidget::onFaceTouchCorrectionModeClicked()
     else
     {
         IFaceTouchCorrectionEditorModule::get().endFacePicking();
+        if (getSelectedFaceTouchCorrectionIndex(selectedHandSide) != INDEX_NONE)
+        {
+            clearTimelineSelection();
+        }
     }
     statusText->SetText(faceTouchCorrectionModeEnabled
         ? LOCTEXT(
@@ -1679,6 +1700,7 @@ void SHandposeTimelineWidget::onHandshapeChosen(
         return;
     }
 
+    clearTimelineSelection();
     segments[segmentIndex].selectedHandshapeId = candidate.handshapeId;
     selectedHandSide = handSide;
     selectedSegmentIndex = segmentIndex;
@@ -1813,17 +1835,11 @@ void SHandposeTimelineWidget::onAssignmentSelected(
     const int32 assignmentIndex)
 {
     TArray<FHandposeAssignment>& assignments = getAssignments(handSide);
-    int32& selectedAssignmentIndex = getSelectedAssignmentIndex(handSide);
-    int32& selectedSegmentIndex = getSelectedSegmentIndex(handSide);
     if (!assignments.IsValidIndex(assignmentIndex))
     {
         return;
     }
-    selectedAssignmentIndex = assignmentIndex;
-    selectedRightFaceTouchCorrectionIndex = INDEX_NONE;
-    selectedLeftFaceTouchCorrectionIndex = INDEX_NONE;
-    selectedHandSide = handSide;
-    selectedSegmentIndex = assignments[assignmentIndex].sourceSegmentIndex;
+    setSelectedAssignment(handSide, assignmentIndex);
     const FHandposeAssignment& assignment = assignments[assignmentIndex];
     statusText->SetText(FText::Format(
         LOCTEXT(
@@ -1844,15 +1860,13 @@ void SHandposeTimelineWidget::onAssignmentChanged(
     const bool isFinal)
 {
     TArray<FHandposeAssignment>& assignments = getAssignments(handSide);
-    int32& selectedAssignmentIndex = getSelectedAssignmentIndex(handSide);
     if (!assignments.IsValidIndex(assignmentIndex))
     {
         return;
     }
     assignments[assignmentIndex] = assignment;
     assignments[assignmentIndex].handSide = handSide;
-    selectedAssignmentIndex = assignmentIndex;
-    selectedHandSide = handSide;
+    setSelectedAssignment(handSide, assignmentIndex);
     statusText->SetText(FText::Format(
         LOCTEXT(
             "AssignmentChanged",
@@ -1924,14 +1938,7 @@ void SHandposeTimelineWidget::onFaceTouchCorrectionSelected(
         return;
     }
 
-    selectedHandSide = handSide;
-    selectedRightAssignmentIndex = INDEX_NONE;
-    selectedLeftAssignmentIndex = INDEX_NONE;
-    getSelectedFaceTouchCorrectionIndex(
-        handSide == EHandposeSide::Left
-            ? EHandposeSide::Right
-            : EHandposeSide::Left) = INDEX_NONE;
-    getSelectedFaceTouchCorrectionIndex(handSide) = correctionIndex;
+    setSelectedFaceTouchCorrection(handSide, correctionIndex);
     const FFaceTouchCorrectionBlock& correction = corrections[correctionIndex];
     statusText->SetText(FText::Format(
         LOCTEXT(
@@ -1961,8 +1968,7 @@ void SHandposeTimelineWidget::onFaceTouchCorrectionChanged(
     corrections[correctionIndex].handSide = handSide == EHandposeSide::Left
         ? EFaceTouchHandSide::Left
         : EFaceTouchHandSide::Right;
-    getSelectedFaceTouchCorrectionIndex(handSide) = correctionIndex;
-    selectedHandSide = handSide;
+    setSelectedFaceTouchCorrection(handSide, correctionIndex);
     if (isFinal)
     {
         rebuildPreviewAnimation(true);
@@ -2045,8 +2051,7 @@ FReply SHandposeTimelineWidget::adjustFaceTouchNormalOffset(
         correction.surfaceLocation.normalOffset + offsetDelta,
         -5.0f,
         5.0f);
-    selectedHandSide = handSide;
-    getSelectedFaceTouchCorrectionIndex(handSide) = correctionIndex;
+    setSelectedFaceTouchCorrection(handSide, correctionIndex);
     statusText->SetText(FText::Format(
         LOCTEXT(
             "FaceTouchNormalOffsetChanged",
@@ -2184,14 +2189,7 @@ void SHandposeTimelineWidget::onFaceTouchPointsChosen(
     TArray<FFaceTouchCorrectionBlock>& corrections =
         getFaceTouchCorrections(pendingFaceTouchHandSide);
     const int32 correctionIndex = corrections.Add(correction);
-    getSelectedFaceTouchCorrectionIndex(pendingFaceTouchHandSide) = correctionIndex;
-    getSelectedFaceTouchCorrectionIndex(
-        pendingFaceTouchHandSide == EHandposeSide::Left
-            ? EHandposeSide::Right
-            : EHandposeSide::Left) = INDEX_NONE;
-    selectedRightAssignmentIndex = INDEX_NONE;
-    selectedLeftAssignmentIndex = INDEX_NONE;
-    selectedHandSide = pendingFaceTouchHandSide;
+    setSelectedFaceTouchCorrection(pendingFaceTouchHandSide, correctionIndex);
     pendingFaceTouchFrame = INDEX_NONE;
 
     statusText->SetText(FText::Format(
@@ -2244,8 +2242,7 @@ void SHandposeTimelineWidget::onAssignmentSkippedFingersChosen(
     }
 
     assignments[assignmentIndex].skippedFingers = skippedFingers;
-    selectedHandSide = handSide;
-    getSelectedAssignmentIndex(handSide) = assignmentIndex;
+    setSelectedAssignment(handSide, assignmentIndex);
     statusText->SetText(FText::Format(
         LOCTEXT(
             "AssignmentSkippedFingersChanged",
@@ -2253,6 +2250,41 @@ void SHandposeTimelineWidget::onAssignmentSkippedFingersChosen(
         FText::FromName(assignments[assignmentIndex].handshapeId)));
     rebuildPreviewAnimation(true);
     refreshTimeline();
+}
+
+void SHandposeTimelineWidget::clearTimelineSelection()
+{
+    const TSharedPtr<IHandposeTimelineExtension> extension = selectedExtension.Pin();
+    selectedExtension.Reset();
+    if (extension)
+    {
+        extension->clearSelection();
+    }
+    selectedRightSegmentIndex = INDEX_NONE;
+    selectedLeftSegmentIndex = INDEX_NONE;
+    selectedRightAssignmentIndex = INDEX_NONE;
+    selectedLeftAssignmentIndex = INDEX_NONE;
+    selectedRightFaceTouchCorrectionIndex = INDEX_NONE;
+    selectedLeftFaceTouchCorrectionIndex = INDEX_NONE;
+}
+
+void SHandposeTimelineWidget::setSelectedAssignment(
+    const EHandposeSide handSide,
+    const int32 assignmentIndex)
+{
+    clearTimelineSelection();
+    selectedHandSide = handSide;
+    getSelectedAssignmentIndex(handSide) = assignmentIndex;
+    getSelectedSegmentIndex(handSide) = getAssignments(handSide)[assignmentIndex].sourceSegmentIndex;
+}
+
+void SHandposeTimelineWidget::setSelectedFaceTouchCorrection(
+    const EHandposeSide handSide,
+    const int32 correctionIndex)
+{
+    clearTimelineSelection();
+    selectedHandSide = handSide;
+    getSelectedFaceTouchCorrectionIndex(handSide) = correctionIndex;
 }
 
 void SHandposeTimelineWidget::removeSelectedAssignment()
@@ -2266,7 +2298,7 @@ void SHandposeTimelineWidget::removeSelectedAssignment()
 
     const FHandposeAssignment removedAssignment = assignments[selectedAssignmentIndex];
     assignments.RemoveAt(selectedAssignmentIndex);
-    selectedAssignmentIndex = INDEX_NONE;
+    clearTimelineSelection();
     updateAssignmentCoverage(selectedHandSide);
 
     statusText->SetText(FText::Format(
@@ -2290,7 +2322,7 @@ void SHandposeTimelineWidget::removeSelectedFaceTouchCorrection()
     const FText correctionName =
         corrections[selectedCorrectionIndex].getDisplayName();
     corrections.RemoveAt(selectedCorrectionIndex);
-    selectedCorrectionIndex = INDEX_NONE;
+    clearTimelineSelection();
 
     statusText->SetText(FText::Format(
         LOCTEXT("FaceTouchCorrectionRemoved", "Removed {0}."),
@@ -2394,12 +2426,7 @@ void SHandposeTimelineWidget::loadAnimation(UAnimSequenceBase* animation)
     leftAssignments.Reset();
     rightFaceTouchCorrections.Reset();
     leftFaceTouchCorrections.Reset();
-    selectedRightSegmentIndex = INDEX_NONE;
-    selectedLeftSegmentIndex = INDEX_NONE;
-    selectedRightAssignmentIndex = INDEX_NONE;
-    selectedLeftAssignmentIndex = INDEX_NONE;
-    selectedRightFaceTouchCorrectionIndex = INDEX_NONE;
-    selectedLeftFaceTouchCorrectionIndex = INDEX_NONE;
+    clearTimelineSelection();
     selectedHandSide = EHandposeSide::Right;
     trimStartFrame = 0;
     trimEndFrame = animation != nullptr
@@ -2478,12 +2505,7 @@ void SHandposeTimelineWidget::resetSession()
     leftAssignments.Reset();
     rightFaceTouchCorrections.Reset();
     leftFaceTouchCorrections.Reset();
-    selectedRightSegmentIndex = INDEX_NONE;
-    selectedLeftSegmentIndex = INDEX_NONE;
-    selectedRightAssignmentIndex = INDEX_NONE;
-    selectedLeftAssignmentIndex = INDEX_NONE;
-    selectedRightFaceTouchCorrectionIndex = INDEX_NONE;
-    selectedLeftFaceTouchCorrectionIndex = INDEX_NONE;
+    clearTimelineSelection();
     selectedHandSide = EHandposeSide::Right;
     timelineZoom = minimumTimelineZoom;
     trimStartFrame = 0;
@@ -2817,6 +2839,7 @@ void SHandposeTimelineWidget::selectSegment(
         return;
     }
 
+    clearTimelineSelection();
     selectedHandSide = handSide;
     selectedSegmentIndex = segmentIndex;
     const FHandposeTimelineSegment& segment = segments[segmentIndex];

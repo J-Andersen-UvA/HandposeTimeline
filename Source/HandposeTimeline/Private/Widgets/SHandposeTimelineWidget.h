@@ -131,6 +131,9 @@ private:
     TArray<FName> getFaceTouchPointIds() const;
     void removeSelectedAssignment();
     void removeSelectedFaceTouchCorrection();
+    void clearTimelineSelection();
+    void setSelectedAssignment(EHandposeSide handSide, int32 assignmentIndex);
+    void setSelectedFaceTouchCorrection(EHandposeSide handSide, int32 correctionIndex);
     void onPlayheadScrubbed(float timeSeconds);
     void stepFrame(int32 frameOffset);
     void setTrimStartAtPlayhead();
@@ -218,6 +221,7 @@ private:
     int32 selectedRightFaceTouchCorrectionIndex = INDEX_NONE;
     int32 selectedLeftFaceTouchCorrectionIndex = INDEX_NONE;
     EHandposeSide selectedHandSide = EHandposeSide::Right;
+    TWeakPtr<IHandposeTimelineExtension> selectedExtension;
     float timelineZoom = 1.0f;
     int32 trimStartFrame = 0;
     int32 trimEndFrame = 0;

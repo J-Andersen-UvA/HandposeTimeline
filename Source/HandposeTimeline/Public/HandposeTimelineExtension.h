@@ -18,6 +18,7 @@ struct FHandposeTimelineExtensionContext
     TFunction<void(const FText&)> setStatus;
     TFunction<void(int32)> scrubToFrame;
     TFunction<void(bool)> requestPreviewRebuild;
+    TFunction<void(bool)> reportSelection;
 
     float getTotalWidth() const
     {
@@ -67,5 +68,8 @@ public:
     virtual bool deleteSelection()
     {
         return false;
+    }
+    virtual void clearSelection()
+    {
     }
 };

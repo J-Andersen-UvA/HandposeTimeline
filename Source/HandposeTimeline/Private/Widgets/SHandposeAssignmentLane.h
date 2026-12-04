@@ -8,6 +8,7 @@ class UAnimSequenceBase;
 
 DECLARE_DELEGATE_OneParam(FOnHandposeAssignmentSelected, int32)
 DECLARE_DELEGATE_OneParam(FOnHandposeAssignmentFingerEditRequested, int32)
+DECLARE_DELEGATE_TwoParams(FOnHandposeAssignmentRangeDrawn, int32, int32)
 DECLARE_DELEGATE_ThreeParams(
     FOnHandposeAssignmentChanged,
     int32,
@@ -25,6 +26,7 @@ public:
             FOnHandposeAssignmentFingerEditRequested,
             OnFingerEditRequested)
         SLATE_EVENT(FOnHandposeAssignmentChanged, OnAssignmentChanged)
+        SLATE_EVENT(FOnHandposeAssignmentRangeDrawn, OnAssignmentRangeDrawn)
     SLATE_END_ARGS()
 
     void Construct(const FArguments& arguments);
@@ -54,6 +56,7 @@ public:
         const FGeometry& myGeometry,
         const FPointerEvent& mouseEvent) override;
     virtual void OnMouseLeave(const FPointerEvent& mouseEvent) override;
+    virtual void OnMouseCaptureLost(const FCaptureLostEvent& captureLostEvent) override;
 
 private:
     enum class EDragTarget
@@ -74,6 +77,7 @@ private:
 
     FHitResult hitTest(float localX, float localY) const;
     void updateDrag(float localX, bool isFinal);
+    int32 getInsertionBoundary(float localX) const;
     float getFrameOffset(int32 frame, bool useExclusiveEnd = false) const;
     FLinearColor getAssignmentColor(int32 assignmentIndex) const;
 
@@ -85,7 +89,12 @@ private:
     FHitResult hoveredHit;
     FHandposeAssignment assignmentAtDragStart;
     int32 cursorFrameAtDragStart = 0;
+    int32 insertionAnchor = INDEX_NONE;
+    int32 insertionCursor = INDEX_NONE;
+    int32 insertionMin = 0;
+    int32 insertionMax = 0;
     FOnHandposeAssignmentSelected onAssignmentSelected;
     FOnHandposeAssignmentFingerEditRequested onFingerEditRequested;
     FOnHandposeAssignmentChanged onAssignmentChanged;
+    FOnHandposeAssignmentRangeDrawn onAssignmentRangeDrawn;
 };

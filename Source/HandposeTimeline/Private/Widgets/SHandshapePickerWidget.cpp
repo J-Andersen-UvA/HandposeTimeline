@@ -40,7 +40,7 @@ void SHandshapePickerWidget::Construct(const FArguments& arguments)
         SNew(SBorder)
         .BorderImage(FAppStyle::GetBrush(TEXT("ToolPanel.GroupBorder")))
         .Padding(12.0f)
-        .IsEnabled(segmentIndex != INDEX_NONE && segment.isValid())
+        .IsEnabled(segment.isValid())
         [
             SNew(SVerticalBox)
             + SVerticalBox::Slot()
@@ -53,7 +53,10 @@ void SHandshapePickerWidget::Construct(const FArguments& arguments)
                         FText::AsNumber(segmentIndex + 1),
                         FText::AsNumber(segment.startFrame),
                         FText::AsNumber(segment.endFrame))
-                    : LOCTEXT("NoSegment", "No segment selected"))
+                    : FText::Format(
+                        LOCTEXT("EditingRange", "Editing Frames {0}-{1}"),
+                        FText::AsNumber(segment.startFrame),
+                        FText::AsNumber(segment.endFrame)))
                 .Font(FAppStyle::GetFontStyle(TEXT("HeadingExtraSmall")))
             ]
             + SVerticalBox::Slot()

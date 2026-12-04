@@ -17,6 +17,7 @@ DECLARE_DELEGATE_TwoParams(
     EHandposeSide,
     int32)
 DECLARE_DELEGATE_OneParam(FOnHandposeTimelineScrubbed, float)
+DECLARE_DELEGATE_ThreeParams(FOnHandposeTimelineAssignmentRangeDrawn, EHandposeSide, int32, int32)
 DECLARE_DELEGATE_TwoParams(
     FOnHandposeTimelineAssignmentSelected,
     EHandposeSide,
@@ -60,6 +61,7 @@ public:
         SLATE_EVENT(FOnHandposeTimelineScrubbed, OnScrubbed)
         SLATE_EVENT(FOnHandposeTimelineAssignmentSelected, OnAssignmentSelected)
         SLATE_EVENT(FOnHandposeTimelineAssignmentChanged, OnAssignmentChanged)
+        SLATE_EVENT(FOnHandposeTimelineAssignmentRangeDrawn, OnAssignmentRangeDrawn)
         SLATE_EVENT(
             FOnHandposeTimelineAssignmentFingerEditRequested,
             OnAssignmentFingerEditRequested)

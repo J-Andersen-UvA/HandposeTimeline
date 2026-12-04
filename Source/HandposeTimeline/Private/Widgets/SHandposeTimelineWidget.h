@@ -97,7 +97,10 @@ private:
     void onHandshapeChosen(
         int32 segmentIndex,
         const FHandshapeCandidate& candidate,
-        bool alsoPasteForOtherHand);
+        bool alsoPasteForOtherHand,
+        FHandposeTimelineSegment range,
+        TWeakObjectPtr<UAnimSequenceBase> pickerAnimation);
+    void onAssignmentRangeDrawn(EHandposeSide handSide, int32 startFrame, int32 endFrame);
     void onAssignmentSelected(EHandposeSide handSide, int32 assignmentIndex);
     void onAssignmentChanged(
         EHandposeSide handSide,
@@ -151,7 +154,8 @@ private:
     void applyAnimationPlacementSettings(
         const struct FAnimationPlacementEditorSettings& settings);
     void selectSegment(EHandposeSide handSide, int32 segmentIndex, bool shouldPreview);
-    void openHandshapePicker(EHandposeSide handSide, int32 segmentIndex);
+    void openHandshapePicker(
+        EHandposeSide handSide, int32 segmentIndex, const FHandposeTimelineSegment& range);
     void rebuildPreviewAnimation(bool preserveTime);
     void linkOverlappingAssignments(EHandposeSide handSide);
     void updateAssignmentCoverage(EHandposeSide handSide);

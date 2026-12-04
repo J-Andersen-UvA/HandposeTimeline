@@ -51,6 +51,7 @@ void SHandposeAssignmentLane::Construct(const FArguments& arguments)
     onAssignmentSelected = arguments._OnAssignmentSelected;
     onFingerEditRequested = arguments._OnFingerEditRequested;
     onAssignmentChanged = arguments._OnAssignmentChanged;
+    onAssignmentRangeDrawn = arguments._OnAssignmentRangeDrawn;
     SetCanTick(false);
 }
 
@@ -61,6 +62,7 @@ void SHandposeAssignmentLane::setTimeline(
     const int32 newSelectedAssignmentIndex,
     const float zoom)
 {
+    insertionAnchor = INDEX_NONE;
     layout.setTimeline(animation, segments, zoom);
     assignments = newAssignments;
     selectedAssignmentIndex = newSelectedAssignmentIndex;
@@ -257,6 +259,20 @@ int32 SHandposeAssignmentLane::OnPaint(
                     : FLinearColor(0.8f, 0.8f, 0.84f, 1.0f));
         }
     }
+    if (insertionAnchor != INDEX_NONE && insertionAnchor != insertionCursor)
+    {
+        const float left = getFrameOffset(FMath::Min(insertionAnchor, insertionCursor));
+        const float right = getFrameOffset(FMath::Max(insertionAnchor, insertionCursor));
+        FSlateDrawElement::MakeBox(
+            outDrawElements,
+            layerId + 6,
+            allottedGeometry.ToPaintGeometry(
+                FVector2D(right - left, clipHeight),
+                FSlateLayoutTransform(FVector2D(left, 0.0f))),
+            brush,
+            drawEffects,
+            FLinearColor(0.18f, 0.52f, 0.95f, 0.5f));
+    }
     return layerId + 6;
 }
 
@@ -275,7 +291,34 @@ FReply SHandposeAssignmentLane::OnMouseButtonDown(
     const FHitResult hit = hitTest(localPosition.X, localPosition.Y);
     if (!assignments.IsValidIndex(hit.assignmentIndex))
     {
-        return FReply::Unhandled();
+        if (mouseButton != EKeys::LeftMouseButton ||
+            !onAssignmentRangeDrawn.IsBound() ||
+            localPosition.X < 0.0f || localPosition.X >= layout.getTotalWidth())
+        {
+            return FReply::Unhandled();
+        }
+
+        const int32 frame = FMath::FloorToInt(layout.getFrameAtOffset(localPosition.X));
+        insertionMin = 0;
+        insertionMax = layout.getLastFrame() + 1;
+        for (const FHandposeAssignment& assignment : assignments)
+        {
+            if (assignment.blendEndFrame < frame)
+            {
+                insertionMin = FMath::Max(insertionMin, assignment.blendEndFrame + 1);
+            }
+            else if (assignment.blendStartFrame > frame)
+            {
+                insertionMax = FMath::Min(insertionMax, assignment.blendStartFrame);
+            }
+            else
+            {
+                return FReply::Unhandled();
+            }
+        }
+        insertionAnchor = getInsertionBoundary(localPosition.X);
+        insertionCursor = insertionAnchor;
+        return FReply::Handled().CaptureMouse(SharedThis(this));
     }
 
     selectedAssignmentIndex = hit.assignmentIndex;
@@ -302,6 +345,12 @@ FReply SHandposeAssignmentLane::OnMouseMove(
 {
     const FVector2D localPosition = myGeometry.AbsoluteToLocal(
         mouseEvent.GetScreenSpacePosition());
+    if (HasMouseCapture() && insertionAnchor != INDEX_NONE)
+    {
+        insertionCursor = getInsertionBoundary(localPosition.X);
+        Invalidate(EInvalidateWidgetReason::Paint);
+        return FReply::Handled();
+    }
     if (!HasMouseCapture() || !assignments.IsValidIndex(draggedAssignmentIndex))
     {
         const FHitResult newHoveredHit = hitTest(localPosition.X, localPosition.Y);
@@ -327,6 +376,19 @@ FReply SHandposeAssignmentLane::OnMouseButtonUp(
     {
         return FReply::Unhandled();
     }
+    if (insertionAnchor != INDEX_NONE)
+    {
+        const float x = myGeometry.AbsoluteToLocal(mouseEvent.GetScreenSpacePosition()).X;
+        const int32 end = getInsertionBoundary(x);
+        const int32 start = insertionAnchor;
+        insertionAnchor = INDEX_NONE;
+        Invalidate(EInvalidateWidgetReason::Paint);
+        if (start != end)
+        {
+            onAssignmentRangeDrawn.ExecuteIfBound(FMath::Min(start, end), FMath::Max(start, end) - 1);
+        }
+        return FReply::Handled().ReleaseMouseCapture();
+    }
     updateDrag(
         myGeometry.AbsoluteToLocal(mouseEvent.GetScreenSpacePosition()).X,
         true);
@@ -337,6 +399,23 @@ FReply SHandposeAssignmentLane::OnMouseButtonUp(
     hoveredHit = hitTest(localPosition.X, localPosition.Y);
     Invalidate(EInvalidateWidgetReason::Paint);
     return FReply::Handled().ReleaseMouseCapture();
+}
+
+void SHandposeAssignmentLane::OnMouseCaptureLost(const FCaptureLostEvent& captureLostEvent)
+{
+    insertionAnchor = INDEX_NONE;
+    draggedAssignmentIndex = INDEX_NONE;
+    dragTarget = EDragTarget::None;
+    Invalidate(EInvalidateWidgetReason::Paint);
+    SLeafWidget::OnMouseCaptureLost(captureLostEvent);
+}
+
+int32 SHandposeAssignmentLane::getInsertionBoundary(const float localX) const
+{
+    return FMath::Clamp(
+        FMath::RoundToInt32(layout.getFrameAtOffset(localX)),
+        insertionMin,
+        insertionMax);
 }
 
 void SHandposeAssignmentLane::OnMouseLeave(const FPointerEvent& mouseEvent)

@@ -84,6 +84,12 @@ void SHandposeTimelineTrack::Construct(const FArguments& arguments)
                             .OnAssignmentChanged(
                                 this,
                                 &SHandposeTimelineTrack::handleAssignmentChanged)
+                            .OnAssignmentRangeDrawn_Lambda(
+                                [callback = arguments._OnAssignmentRangeDrawn, side = handSide](
+                                    int32 startFrame, int32 endFrame)
+                                {
+                                    callback.ExecuteIfBound(side, startFrame, endFrame);
+                                })
                         ]
                     ]
                     + SVerticalBox::Slot()

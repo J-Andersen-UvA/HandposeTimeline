@@ -937,6 +937,7 @@ void SHandposeTimelineWidget::Construct(const FArguments& arguments)
                         .OnScrubbed(this, &SHandposeTimelineWidget::onPlayheadScrubbed)
                         .OnAssignmentSelected(this, &SHandposeTimelineWidget::onAssignmentSelected)
                         .OnAssignmentChanged(this, &SHandposeTimelineWidget::onAssignmentChanged)
+                        .OnAssignmentRangeDrawn(this, &SHandposeTimelineWidget::onAssignmentRangeDrawn)
                         .OnAssignmentFingerEditRequested(
                             this,
                             &SHandposeTimelineWidget::onAssignmentFingerEditRequested)
@@ -963,6 +964,7 @@ void SHandposeTimelineWidget::Construct(const FArguments& arguments)
                         .OnScrubbed(this, &SHandposeTimelineWidget::onPlayheadScrubbed)
                         .OnAssignmentSelected(this, &SHandposeTimelineWidget::onAssignmentSelected)
                         .OnAssignmentChanged(this, &SHandposeTimelineWidget::onAssignmentChanged)
+                        .OnAssignmentRangeDrawn(this, &SHandposeTimelineWidget::onAssignmentRangeDrawn)
                         .OnAssignmentFingerEditRequested(
                             this,
                             &SHandposeTimelineWidget::onAssignmentFingerEditRequested)
@@ -1682,29 +1684,61 @@ void SHandposeTimelineWidget::onSegmentSelected(
     const int32 segmentIndex)
 {
     selectSegment(handSide, segmentIndex, true);
-    openHandshapePicker(handSide, segmentIndex);
+    const TArray<FHandposeTimelineSegment>& segments = getSegments(handSide);
+    if (segments.IsValidIndex(segmentIndex))
+    {
+        openHandshapePicker(handSide, segmentIndex, segments[segmentIndex]);
+    }
+}
+
+void SHandposeTimelineWidget::onAssignmentRangeDrawn(
+    const EHandposeSide handSide,
+    const int32 startFrame,
+    const int32 endFrame)
+{
+    const UAnimSequenceBase* animation = loadedAnimation.Get();
+    if (!animation || !animation->GetSamplingFrameRate().IsValid())
+    {
+        return;
+    }
+    FHandposeTimelineSegment range;
+    range.startFrame = startFrame;
+    range.endFrame = endFrame;
+    range.durationSeconds = animation->GetSamplingFrameRate().AsSeconds(endFrame - startFrame);
+    openHandshapePicker(handSide, INDEX_NONE, range);
 }
 
 void SHandposeTimelineWidget::onHandshapeChosen(
     const int32 segmentIndex,
     const FHandshapeCandidate& candidate,
-    const bool alsoPasteForOtherHand)
+    const bool alsoPasteForOtherHand,
+    const FHandposeTimelineSegment range,
+    const TWeakObjectPtr<UAnimSequenceBase> pickerAnimation)
 {
     const EHandposeSide handSide = candidate.handSide;
     TArray<FHandposeTimelineSegment>& segments = getSegments(handSide);
     TArray<FHandposeAssignment>& assignments = getAssignments(handSide);
     int32& selectedSegmentIndex = getSelectedSegmentIndex(handSide);
     int32& selectedAssignmentIndex = getSelectedAssignmentIndex(handSide);
-    if (!segments.IsValidIndex(segmentIndex) || !candidate.isValid())
+    const bool customRange = segmentIndex == INDEX_NONE;
+    if (!pickerAnimation.IsValid() || pickerAnimation != loadedAnimation ||
+        (!customRange && !segments.IsValidIndex(segmentIndex)) || !candidate.isValid())
     {
+        return;
+    }
+    if (customRange && assignments.ContainsByPredicate([&range](const FHandposeAssignment& item)
+        {
+            return item.blendStartFrame <= range.endFrame && item.blendEndFrame >= range.startFrame;
+        }))
+    {
+        statusText->SetText(LOCTEXT("HandshapeRangeOccupied", "That handshape range is now occupied."));
         return;
     }
 
     clearTimelineSelection();
-    segments[segmentIndex].selectedHandshapeId = candidate.handshapeId;
     selectedHandSide = handSide;
     selectedSegmentIndex = segmentIndex;
-    selectedAssignmentIndex = assignments.IndexOfByPredicate(
+    selectedAssignmentIndex = customRange ? INDEX_NONE : assignments.IndexOfByPredicate(
         [segmentIndex](const FHandposeAssignment& assignment)
         {
             return assignment.sourceSegmentIndex == segmentIndex ||
@@ -1712,7 +1746,7 @@ void SHandposeTimelineWidget::onHandshapeChosen(
         });
     if (selectedAssignmentIndex == INDEX_NONE)
     {
-        const FHandposeTimelineSegment& segment = segments[segmentIndex];
+        const FHandposeTimelineSegment& segment = customRange ? range : segments[segmentIndex];
         const int32 lastFrame = loadedAnimation.IsValid()
             ? FMath::Max(0, loadedAnimation->GetNumberOfSampledKeys() - 1)
             : segment.endFrame;
@@ -1725,13 +1759,13 @@ void SHandposeTimelineWidget::onHandshapeChosen(
         FHandposeAssignment& assignment = assignments.AddDefaulted_GetRef();
         assignment.assignmentId = FGuid::NewGuid();
         assignment.sourceSegmentIndex = segmentIndex;
-        assignment.blendStartFrame = FMath::Clamp(
+        assignment.blendStartFrame = customRange ? range.startFrame : FMath::Clamp(
             previousSegmentEnd + 1,
             0,
             segment.startFrame);
         assignment.fullPoseStartFrame = segment.startFrame;
         assignment.fullPoseEndFrame = segment.endFrame;
-        assignment.blendEndFrame = FMath::Clamp(
+        assignment.blendEndFrame = customRange ? range.endFrame : FMath::Clamp(
             nextSegmentStart - 1,
             segment.endFrame,
             lastFrame);
@@ -1785,7 +1819,7 @@ void SHandposeTimelineWidget::onHandshapeChosen(
             }
         }
 
-        int32 otherAssignmentIndex = otherAssignments.IndexOfByPredicate(
+        int32 otherAssignmentIndex = customRange ? INDEX_NONE : otherAssignments.IndexOfByPredicate(
             [otherSegmentIndex, sourceCenter](const FHandposeAssignment& otherAssignment)
             {
                 return (otherSegmentIndex != INDEX_NONE &&
@@ -1805,7 +1839,7 @@ void SHandposeTimelineWidget::onHandshapeChosen(
 
         FHandposeAssignment otherAssignment = sourceAssignment;
         otherAssignment.assignmentId = assignmentId;
-        otherAssignment.sourceSegmentIndex = otherSegmentIndex;
+        otherAssignment.sourceSegmentIndex = customRange ? INDEX_NONE : otherSegmentIndex;
         otherAssignment.handSide = otherHandSide;
         otherAssignment.mirrorToOppositeHand =
             !sourceAssignment.mirrorToOppositeHand;
@@ -1816,16 +1850,29 @@ void SHandposeTimelineWidget::onHandshapeChosen(
         pastedForOtherHand = true;
     }
 
-    statusText->SetText(FText::Format(
-        pastedForOtherHand
-            ? LOCTEXT(
-                "HandshapeAssignedBothHands",
-                "Assigned {0} to Segment {1} and the opposite-hand lane.")
-            : LOCTEXT(
-                "HandshapeAssigned",
-                "Assigned {0} to Segment {1}."),
-        FText::FromName(candidate.handshapeId),
-        FText::AsNumber(segmentIndex + 1)));
+    if (customRange)
+    {
+        statusText->SetText(FText::Format(
+            pastedForOtherHand
+                ? LOCTEXT("HandshapeAssignedRangeBothHands", "Assigned {0} to frames {1}-{2} on both hands.")
+                : LOCTEXT("HandshapeAssignedRange", "Assigned {0} to frames {1}-{2}."),
+            FText::FromName(candidate.handshapeId),
+            FText::AsNumber(range.startFrame),
+            FText::AsNumber(range.endFrame)));
+    }
+    else
+    {
+        statusText->SetText(FText::Format(
+            pastedForOtherHand
+                ? LOCTEXT(
+                    "HandshapeAssignedBothHands",
+                    "Assigned {0} to Segment {1} and the opposite-hand lane.")
+                : LOCTEXT(
+                    "HandshapeAssigned",
+                    "Assigned {0} to Segment {1}."),
+            FText::FromName(candidate.handshapeId),
+            FText::AsNumber(segmentIndex + 1)));
+    }
     rebuildPreviewAnimation(true);
     refreshTimeline();
 }
@@ -2879,10 +2926,10 @@ void SHandposeTimelineWidget::selectSegment(
 
 void SHandposeTimelineWidget::openHandshapePicker(
     const EHandposeSide handSide,
-    const int32 segmentIndex)
+    const int32 segmentIndex,
+    const FHandposeTimelineSegment& range)
 {
-    const TArray<FHandposeTimelineSegment>& segments = getSegments(handSide);
-    if (!segments.IsValidIndex(segmentIndex))
+    if (!range.isValid())
     {
         return;
     }
@@ -2895,11 +2942,13 @@ void SHandposeTimelineWidget::openHandshapePicker(
     FString errorMessage;
     TArray<FHandshapeCandidate> candidates = getCandidatesForSegment(
         handSide,
-        segments[segmentIndex],
+        range,
         errorMessage);
 
     const TSharedRef<SWindow> pickerWindow = SNew(SWindow)
-        .Title(FText::Format(
+        .Title(segmentIndex == INDEX_NONE
+            ? LOCTEXT("HandshapePickerRangeTitle", "Handshape Picker")
+            : FText::Format(
             LOCTEXT("HandshapePickerTitle", "Handshape Picker · Segment {0}"),
             FText::AsNumber(segmentIndex + 1)))
         .ClientSize(FVector2D(920.0f, 680.0f))
@@ -2910,10 +2959,11 @@ void SHandposeTimelineWidget::openHandshapePicker(
     const TSharedRef<SHandshapePickerWidget> pickerWidget =
         SNew(SHandshapePickerWidget)
         .SegmentIndex(segmentIndex)
-        .Segment(segments[segmentIndex])
+        .Segment(range)
         .Candidates(MoveTemp(candidates))
         .EmptyMessage(errorMessage)
-        .OnHandshapeChosen(this, &SHandposeTimelineWidget::onHandshapeChosen);
+        .OnHandshapeChosen(FOnHandshapeChosen::CreateSP(
+            this, &SHandposeTimelineWidget::onHandshapeChosen, range, loadedAnimation));
     pickerWidget->setOwnerWindow(pickerWindow);
     pickerWindow->SetContent(pickerWidget);
     FSlateApplication::Get().AddWindow(pickerWindow);

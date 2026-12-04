@@ -59,6 +59,6 @@ private:
     float playRate = 1.0f;
     bool isPreviewingSegment = false;
     bool isPlayingTimeline = false;
-    bool loopAll = false;
+    bool loopAll = true;
     uint64 playbackRevision = 0;
 };

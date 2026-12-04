@@ -300,6 +300,10 @@ private:
 
 SHandposeTimelineWidget::~SHandposeTimelineWidget()
 {
+    if (const TSharedPtr<SWindow> videoWindow = videoSettingsWindow.Pin())
+    {
+        videoWindow->RequestDestroyWindow();
+    }
     resetWording();
     if (!IsEngineExitRequested() &&
         FModuleManager::Get().IsModuleLoaded(TEXT("FaceTouchCorrectionEditor")))
@@ -317,6 +321,7 @@ void SHandposeTimelineWidget::Construct(const FArguments& arguments)
         rotate180Enabled,
         GEditorPerProjectIni);
     restoreAnimationPlacementSettings();
+    videoSettings.restore();
     TSharedPtr<SHandposeTimelineVerticalScrollBox> verticalTimelineScrollBox;
 
     const auto makeToolbarButton = [](
@@ -536,6 +541,20 @@ void SHandposeTimelineWidget::Construct(const FArguments& arguments)
                                     this,
                                     &SHandposeTimelineWidget::onAnimationPlacementClicked),
                                 animationPlacementButtonColor)
+                        ]
+                        + SUniformGridPanel::Slot(2, 0)
+                        [
+                            makeToolbarButton(
+                                TEXT("Icons.Settings"),
+                                LOCTEXT("VideoData", "Video Data"),
+                                LOCTEXT("VideoDataTooltip", "Configure a matched reference video for the animation."),
+                                FOnClicked::CreateSP(this, &SHandposeTimelineWidget::onVideoDataClicked),
+                                TAttribute<FSlateColor>::CreateLambda([this]()
+                                {
+                                    return videoSettings.enabled
+                                        ? FSlateColor(FLinearColor(0.05f, 0.30f, 0.45f))
+                                        : FSlateColor(FLinearColor::White);
+                                }))
                         ]
                         + SUniformGridPanel::Slot(1, 1)
                         [
@@ -914,6 +933,12 @@ void SHandposeTimelineWidget::Construct(const FArguments& arguments)
             ]
         ]
         + SVerticalBox::Slot()
+        .AutoHeight()
+        .Padding(8.0f, 0.0f)
+        [
+            makeVideoDataControls()
+        ]
+        + SVerticalBox::Slot()
         .FillHeight(1.0f)
         .Padding(8.0f)
         [
@@ -1027,6 +1052,11 @@ void SHandposeTimelineWidget::Tick(
 {
     SCompoundWidget::Tick(allottedGeometry, currentTime, deltaTime);
     playbackController->tick();
+    videoPreview.tick(
+        playbackController->getCurrentTimeSeconds(),
+        static_cast<float>(playbackController->getEffectivePlayRate()),
+        playbackController->isPlaying(),
+        playbackController->getPlaybackRevision());
     updateWordingAudio();
     refreshExtensions();
 }
@@ -2475,6 +2505,7 @@ void SHandposeTimelineWidget::loadAnimation(UAnimSequenceBase* animation)
     resetWording();
     invalidateCandidateCache();
     loadedAnimation = animation;
+    loadVideoForAnimation();
     previewAnimation.Reset();
     playbackController->setAnimation(animation);
     rightSegments.Reset();
@@ -2540,6 +2571,7 @@ void SHandposeTimelineWidget::loadAnimation(UAnimSequenceBase* animation)
 
 void SHandposeTimelineWidget::resetSession()
 {
+    videoPreview.close();
     glossLookup.cancel();
     glossText->SetText(FText::GetEmpty());
     resetWording();

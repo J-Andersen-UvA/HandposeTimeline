@@ -5,6 +5,7 @@
 #include "FaceTouchCorrectionTypes.h"
 #include "HandposeAssignment.h"
 #include "Gloss/HandposeGlossLookup.h"
+#include "Video/HandposeVideoPreview.h"
 #include "HandshapeCandidate.h"
 #include "HandposeTimelineSegment.h"
 #include "UObject/StrongObjectPtr.h"
@@ -75,6 +76,9 @@ private:
     FReply onFaceTouchCorrectionModeClicked();
     FReply onRotate180Clicked();
     FReply onAnimationPlacementClicked();
+    FReply onVideoDataClicked();
+    TSharedRef<SWidget> makeVideoDataControls();
+    void loadVideoForAnimation();
     FReply onCorrectWordingClicked();
     TSharedRef<SWidget> makeWordingLane();
     void refreshWording();
@@ -263,6 +267,9 @@ private:
     TWeakPtr<SWindow> handshapePickerWindow;
     TWeakPtr<SWindow> faceTouchPointPickerWindow;
     TWeakPtr<SWindow> animationPlacementWindow;
+    TWeakPtr<SWindow> videoSettingsWindow;
+    FHandposeVideoSettings videoSettings;
+    FHandposeVideoPreview videoPreview;
     FFaceTouchSurfaceLocation pendingFaceTouchSurfaceLocation;
     EHandposeSide pendingFaceTouchHandSide = EHandposeSide::Right;
     int32 pendingFaceTouchFrame = INDEX_NONE;

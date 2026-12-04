@@ -33,6 +33,8 @@ public class HandposeTimeline : ModuleRules
                 "HandposeTimelineDecisionData",
                 "HTTP",
                 "InputCore",
+                "MediaAssets",
+                "MediaPlate",
                 "PropertyEditor",
                 "SemanticPatchProximity",
                 "Slate",

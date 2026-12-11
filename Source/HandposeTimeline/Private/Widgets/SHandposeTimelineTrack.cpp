@@ -84,6 +84,7 @@ void SHandposeTimelineTrack::Construct(const FArguments& arguments)
                             .OnAssignmentChanged(
                                 this,
                                 &SHandposeTimelineTrack::handleAssignmentChanged)
+                            .OnAssignmentRangeScrubbed(this, &SHandposeTimelineTrack::onPlayheadScrubbed)
                             .OnAssignmentRangeDrawn_Lambda(
                                 [callback = arguments._OnAssignmentRangeDrawn, side = handSide](
                                     int32 startFrame, int32 endFrame)

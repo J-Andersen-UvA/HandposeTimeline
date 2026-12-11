@@ -52,6 +52,7 @@ void SHandposeAssignmentLane::Construct(const FArguments& arguments)
     onFingerEditRequested = arguments._OnFingerEditRequested;
     onAssignmentChanged = arguments._OnAssignmentChanged;
     onAssignmentRangeDrawn = arguments._OnAssignmentRangeDrawn;
+    onAssignmentRangeScrubbed = arguments._OnAssignmentRangeScrubbed;
     SetCanTick(false);
 }
 
@@ -318,6 +319,7 @@ FReply SHandposeAssignmentLane::OnMouseButtonDown(
         }
         insertionAnchor = getInsertionBoundary(localPosition.X);
         insertionCursor = insertionAnchor;
+        scrubInsertionBoundary(insertionCursor);
         return FReply::Handled().CaptureMouse(SharedThis(this));
     }
 
@@ -347,8 +349,13 @@ FReply SHandposeAssignmentLane::OnMouseMove(
         mouseEvent.GetScreenSpacePosition());
     if (HasMouseCapture() && insertionAnchor != INDEX_NONE)
     {
-        insertionCursor = getInsertionBoundary(localPosition.X);
-        Invalidate(EInvalidateWidgetReason::Paint);
+        const int32 boundary = getInsertionBoundary(localPosition.X);
+        if (boundary != insertionCursor)
+        {
+            insertionCursor = boundary;
+            scrubInsertionBoundary(insertionCursor);
+            Invalidate(EInvalidateWidgetReason::Paint);
+        }
         return FReply::Handled();
     }
     if (!HasMouseCapture() || !assignments.IsValidIndex(draggedAssignmentIndex))
@@ -383,6 +390,10 @@ FReply SHandposeAssignmentLane::OnMouseButtonUp(
         const int32 start = insertionAnchor;
         insertionAnchor = INDEX_NONE;
         Invalidate(EInvalidateWidgetReason::Paint);
+        if (end != insertionCursor)
+        {
+            scrubInsertionBoundary(end);
+        }
         if (start != end)
         {
             onAssignmentRangeDrawn.ExecuteIfBound(FMath::Min(start, end), FMath::Max(start, end) - 1);
@@ -416,6 +427,16 @@ int32 SHandposeAssignmentLane::getInsertionBoundary(const float localX) const
         FMath::RoundToInt32(layout.getFrameAtOffset(localX)),
         insertionMin,
         insertionMax);
+}
+
+void SHandposeAssignmentLane::scrubInsertionBoundary(const int32 boundary) const
+{
+    const float width = layout.getTotalWidth();
+    if (width > 0.0f && onAssignmentRangeScrubbed.IsBound())
+    {
+        const int32 frame = FMath::Min(boundary, layout.getLastFrame());
+        onAssignmentRangeScrubbed.Execute(layout.getTimeAtSliderValue(layout.getOffsetAtFrame(frame) / width));
+    }
 }
 
 void SHandposeAssignmentLane::OnMouseLeave(const FPointerEvent& mouseEvent)

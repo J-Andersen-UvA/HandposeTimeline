@@ -9,6 +9,7 @@ class UAnimSequenceBase;
 DECLARE_DELEGATE_OneParam(FOnHandposeAssignmentSelected, int32)
 DECLARE_DELEGATE_OneParam(FOnHandposeAssignmentFingerEditRequested, int32)
 DECLARE_DELEGATE_TwoParams(FOnHandposeAssignmentRangeDrawn, int32, int32)
+DECLARE_DELEGATE_OneParam(FOnHandposeAssignmentRangeScrubbed, float)
 DECLARE_DELEGATE_ThreeParams(
     FOnHandposeAssignmentChanged,
     int32,
@@ -27,6 +28,7 @@ public:
             OnFingerEditRequested)
         SLATE_EVENT(FOnHandposeAssignmentChanged, OnAssignmentChanged)
         SLATE_EVENT(FOnHandposeAssignmentRangeDrawn, OnAssignmentRangeDrawn)
+        SLATE_EVENT(FOnHandposeAssignmentRangeScrubbed, OnAssignmentRangeScrubbed)
     SLATE_END_ARGS()
 
     void Construct(const FArguments& arguments);
@@ -78,6 +80,7 @@ private:
     FHitResult hitTest(float localX, float localY) const;
     void updateDrag(float localX, bool isFinal);
     int32 getInsertionBoundary(float localX) const;
+    void scrubInsertionBoundary(int32 boundary) const;
     float getFrameOffset(int32 frame, bool useExclusiveEnd = false) const;
     FLinearColor getAssignmentColor(int32 assignmentIndex) const;
 
@@ -97,4 +100,5 @@ private:
     FOnHandposeAssignmentFingerEditRequested onFingerEditRequested;
     FOnHandposeAssignmentChanged onAssignmentChanged;
     FOnHandposeAssignmentRangeDrawn onAssignmentRangeDrawn;
+    FOnHandposeAssignmentRangeScrubbed onAssignmentRangeScrubbed;
 };

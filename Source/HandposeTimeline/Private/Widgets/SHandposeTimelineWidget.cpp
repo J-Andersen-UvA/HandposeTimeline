@@ -177,6 +177,22 @@ DECLARE_DELEGATE_OneParam(
     FOnFaceTouchPointsChosen,
     const TArray<FName>&)
 
+static TOptional<EHandposeSide> getFaceTouchPointSide(const FName pointId)
+{
+    const FString name = pointId.ToString().ToLower();
+    const bool left = name.StartsWith(TEXT("left")) || name.EndsWith(TEXT("left")) ||
+        name.StartsWith(TEXT("l_")) || name.EndsWith(TEXT("_l")) ||
+        name.Contains(TEXT("_left_")) || name.Contains(TEXT("_l_"));
+    const bool right = name.StartsWith(TEXT("right")) || name.EndsWith(TEXT("right")) ||
+        name.StartsWith(TEXT("r_")) || name.EndsWith(TEXT("_r")) ||
+        name.Contains(TEXT("_right_")) || name.Contains(TEXT("_r_"));
+    if (left == right)
+    {
+        return {};
+    }
+    return left ? EHandposeSide::Left : EHandposeSide::Right;
+}
+
 class SFaceTouchPointPicker : public SCompoundWidget
 {
 public:
@@ -189,13 +205,32 @@ public:
 
     void Construct(const FArguments& arguments)
     {
-        pointIds = arguments._PointIds;
         onPointsChosen = arguments._OnPointsChosen;
 
-        TSharedRef<SVerticalBox> pointList = SNew(SVerticalBox);
-        for (const FName pointId : pointIds)
+        const TSharedRef<SVerticalBox> leftColumn = SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight().Padding(4.0f)
+            [
+                SNew(STextBlock)
+                .Text(LOCTEXT("FaceTouchLeftHand", "Left Hand"))
+                .Font(FAppStyle::GetFontStyle(TEXT("BoldFont")))
+            ];
+        const TSharedRef<SVerticalBox> rightColumn = SNew(SVerticalBox)
+            + SVerticalBox::Slot().AutoHeight().Padding(4.0f)
+            [
+                SNew(STextBlock)
+                .Text(LOCTEXT("FaceTouchRightHand", "Right Hand"))
+                .Font(FAppStyle::GetFontStyle(TEXT("BoldFont")))
+            ];
+        for (const FName pointId : arguments._PointIds)
         {
-            pointList->AddSlot()
+            const TOptional<EHandposeSide> side = getFaceTouchPointSide(pointId);
+            if (!side.IsSet())
+            {
+                continue;
+            }
+            const TSharedRef<SVerticalBox>& column =
+                side.GetValue() == EHandposeSide::Left ? leftColumn : rightColumn;
+            column->AddSlot()
             .AutoHeight()
             .Padding(4.0f)
             [
@@ -238,7 +273,11 @@ public:
                 SNew(SScrollBox)
                 + SScrollBox::Slot()
                 [
-                    pointList
+                    SNew(SHorizontalBox)
+                    + SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 8.0f, 0.0f)
+                    [leftColumn]
+                    + SHorizontalBox::Slot().FillWidth(1.0f)
+                    [rightColumn]
                 ]
             ]
             + SVerticalBox::Slot()
@@ -292,7 +331,6 @@ public:
     }
 
 private:
-    TArray<FName> pointIds;
     TSet<FName> selectedPointIds;
     FOnFaceTouchPointsChosen onPointsChosen;
     TWeakPtr<SWindow> ownerWindow;
@@ -2171,7 +2209,7 @@ void SHandposeTimelineWidget::onFaceSurfaceClicked(
 
     const TSharedRef<SWindow> pickerWindow = SNew(SWindow)
         .Title(LOCTEXT("FaceTouchPointPickerTitle", "Select Touching Fingers"))
-        .ClientSize(FVector2D(390.0f, 360.0f))
+        .ClientSize(FVector2D(460.0f, 360.0f))
         .SupportsMaximize(false)
         .SupportsMinimize(false);
     const TSharedRef<SFaceTouchPointPicker> picker = SNew(SFaceTouchPointPicker)
@@ -2209,13 +2247,7 @@ void SHandposeTimelineWidget::onFaceTouchPointsChosen(
     TOptional<EHandposeSide> pointHandSide;
     for (const FName pointId : pointIds)
     {
-        const FString pointName = pointId.ToString();
-        const TOptional<EHandposeSide> currentSide =
-            pointName.StartsWith(TEXT("left"), ESearchCase::IgnoreCase)
-                ? TOptional<EHandposeSide>(EHandposeSide::Left)
-                : pointName.StartsWith(TEXT("right"), ESearchCase::IgnoreCase)
-                    ? TOptional<EHandposeSide>(EHandposeSide::Right)
-                    : TOptional<EHandposeSide>();
+        const TOptional<EHandposeSide> currentSide = getFaceTouchPointSide(pointId);
         if (!currentSide.IsSet())
         {
             continue;
@@ -2304,9 +2336,7 @@ TArray<FName> SHandposeTimelineWidget::getFaceTouchPointIds() const
         {
             continue;
         }
-        const FString pointName = point->pointId.ToString();
-        if (pointName.StartsWith(TEXT("left"), ESearchCase::IgnoreCase) ||
-            pointName.StartsWith(TEXT("right"), ESearchCase::IgnoreCase))
+        if (getFaceTouchPointSide(point->pointId).IsSet())
         {
             pointIds.AddUnique(point->pointId);
         }

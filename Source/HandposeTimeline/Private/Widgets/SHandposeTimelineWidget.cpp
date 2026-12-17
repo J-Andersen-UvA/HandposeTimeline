@@ -2181,7 +2181,6 @@ FReply SHandposeTimelineWidget::adjustFaceTouchNormalOffset(
             "{0}: surface offset {1} cm."),
         correction.getDisplayName(),
         FText::AsNumber(correction.surfaceLocation.normalOffset)));
-    FSlateApplication::Get().DismissAllMenus();
     rebuildPreviewAnimation(true);
     refreshTimeline();
     return FReply::Handled();

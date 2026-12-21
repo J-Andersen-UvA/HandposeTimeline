@@ -272,9 +272,15 @@ handshapeSegmentationBridge::matchHandSkeletonTracks(
     const int inputStartFrame,
     const int inputEndFrame,
     const handshapeSegmentationBridge::MatchingMethod method,
+    const std::array<double, 5>& blockWeights,
     handshapeSegmentationBridge::HandSkeletonMatchDiagnostics* diagnostics)
 {
     const json boneMapping = descriptorBoneMapping();
+    const SelectionParams selectionParams;
+    const std::vector<double> descriptorBlockWeights(blockWeights.begin(), blockWeights.end());
+    // Unreal's pose extraction has already resolved the fingertip positions.
+    constexpr bool useUpstreamVirtualTips = false;
+    constexpr double upstreamLeafBoneDistance = 2.0;
     std::vector<::HandSkeleton> upstreamHandshapes;
     upstreamHandshapes.reserve(handshapes.size());
     for (const handshapeSegmentationBridge::HandSkeletonTrack& handshape : handshapes)
@@ -285,6 +291,8 @@ handshapeSegmentationBridge::matchHandSkeletonTracks(
             tracks,
             {0, static_cast<int>(handshape.frames.size()) - 1},
             boneMapping,
+            useUpstreamVirtualTips,
+            upstreamLeafBoneDistance,
             false));
     }
 
@@ -294,23 +302,27 @@ handshapeSegmentationBridge::matchHandSkeletonTracks(
         inputTracks,
         {inputStartFrame, inputEndFrame},
         boneMapping,
+        useUpstreamVirtualTips,
+        upstreamLeafBoneDistance,
         true);
     if (diagnostics != nullptr)
     {
         diagnostics->inputDescriptor =
-            handshape::Handshape::compute_handshape_representation(inputSkeleton);
+            handshape::Handshape::compute_handshape_representation(inputSkeleton, descriptorBlockWeights);
         diagnostics->handshapeDescriptors.clear();
         diagnostics->handshapeDescriptors.reserve(upstreamHandshapes.size());
         for (const ::HandSkeleton& handshape : upstreamHandshapes)
         {
             diagnostics->handshapeDescriptors.push_back(
-                handshape::Handshape::compute_handshape_representation(handshape));
+                handshape::Handshape::compute_handshape_representation(handshape, descriptorBlockWeights));
         }
     }
     const std::vector<::Match> upstreamMatches = handskel::Handskel::match_handskeletons(
         upstreamHandshapes,
         inputSkeleton,
-        toUpstreamMatchingMethod(method));
+        toUpstreamMatchingMethod(method),
+        selectionParams,
+        descriptorBlockWeights);
 
     std::vector<handshapeSegmentationBridge::Match> matches;
     matches.reserve(upstreamMatches.size());

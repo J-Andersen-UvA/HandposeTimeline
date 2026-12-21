@@ -21,6 +21,29 @@ enum class EHandshapeDescriptorMethod : uint8
 };
 
 USTRUCT(BlueprintType)
+struct HANDSHAPESEGMENTATIONADAPTER_API FHandshapeDescriptorBlockWeights
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Descriptor Weights", meta = (ClampMin = "0.0"))
+    double paper = 0.0;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Descriptor Weights", meta = (ClampMin = "0.0"))
+    double curl = 0.2;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Descriptor Weights", meta = (ClampMin = "0.0"))
+    double thumbDistance = 1.0;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Descriptor Weights", meta = (ClampMin = "0.0"))
+    double spread = 0.9;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Descriptor Weights", meta = (ClampMin = "0.0"))
+    double selection = 0.7;
+
+    bool operator==(const FHandshapeDescriptorBlockWeights& other) const = default;
+};
+
+USTRUCT(BlueprintType)
 struct HANDSHAPESEGMENTATIONADAPTER_API FHandshapeThumbBoneMapping
 {
     GENERATED_BODY()

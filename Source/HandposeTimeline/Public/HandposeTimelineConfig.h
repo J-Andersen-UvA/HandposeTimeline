@@ -97,6 +97,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Handshapes")
     EHandshapeDescriptorMethod descriptorMethod = EHandshapeDescriptorMethod::JointRotations;
 
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Handshapes", meta = (
+        EditCondition = "descriptorMethod == EHandshapeDescriptorMethod::HandSkeleton", EditConditionHides))
+    FHandshapeDescriptorBlockWeights descriptorBlockWeights;
+
     UPROPERTY(
         EditAnywhere,
         BlueprintReadOnly,

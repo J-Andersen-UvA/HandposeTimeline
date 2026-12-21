@@ -28,4 +28,18 @@ public:
         const FHandshapeBoneMapping& boneMapping,
         bool useVirtualLeafBones,
         double virtualLeafBoneExtensionCm);
+
+    static FHandshapeMatchingResult matchSegmentToHandshapesWithWeights(
+        const UAnimSequenceBase* animation,
+        int32 startFrame,
+        int32 endFrame,
+        const TArray<UAnimSequenceBase*>& handshapeAnimations,
+        FAnimPoseEvaluationOptions evaluationOptions,
+        const FHandshapeSegmentationSettings& settings,
+        EHandshapeMatchingMethod matchingMethod,
+        EHandshapeDescriptorMethod descriptorMethod,
+        const FHandshapeBoneMapping& boneMapping,
+        bool useVirtualLeafBones,
+        double virtualLeafBoneExtensionCm,
+        const FHandshapeDescriptorBlockWeights& descriptorBlockWeights);
 };

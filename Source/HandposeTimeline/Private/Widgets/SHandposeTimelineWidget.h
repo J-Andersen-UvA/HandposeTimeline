@@ -214,6 +214,7 @@ private:
     mutable TArray<TStrongObjectPtr<UAnimSequence>> cachedPostProcessedHandposes;
     mutable TArray<TStrongObjectPtr<UAnimSequence>> cachedLegacyHandshapeAnimations;
     mutable TMap<FString, TArray<FHandshapeCandidate>> cachedCandidates;
+    mutable TOptional<FHandshapeDescriptorBlockWeights> cachedDescriptorBlockWeights;
     mutable TMap<FString, FString> cachedCandidateErrors;
     mutable TWeakObjectPtr<UAnimSequenceBase> cachedMirroredMatchingSource;
     mutable TStrongObjectPtr<UAnimSequence> cachedMirroredMatchingAnimation;

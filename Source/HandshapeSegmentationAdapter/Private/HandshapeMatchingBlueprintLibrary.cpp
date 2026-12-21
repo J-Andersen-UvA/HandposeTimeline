@@ -459,7 +459,8 @@ FHandshapeMatchingResult matchUsingHandSkeletonDescriptor(
     const EHandshapeMatchingMethod matchingMethod,
     const FHandshapeBoneMapping& boneMapping,
     const bool useVirtualLeafBones,
-    const double virtualLeafBoneExtensionCm)
+    const double virtualLeafBoneExtensionCm,
+    const FHandshapeDescriptorBlockWeights& descriptorBlockWeights)
 {
     FHandshapeMatchingResult result;
     handshapeSegmentationBridge::HandSkeletonTrack inputTrack;
@@ -510,6 +511,9 @@ FHandshapeMatchingResult matchUsingHandSkeletonDescriptor(
             FMath::Clamp(startFrame, 0, lastInputFrame),
             FMath::Clamp(endFrame, 0, lastInputFrame),
             toBridgeMatchingMethod(matchingMethod),
+            {descriptorBlockWeights.paper, descriptorBlockWeights.curl,
+                descriptorBlockWeights.thumbDistance, descriptorBlockWeights.spread,
+                descriptorBlockWeights.selection},
             &diagnostics);
     result.inputDescriptor.Reserve(
         static_cast<int32>(diagnostics.inputDescriptor.size()));
@@ -560,6 +564,26 @@ FHandshapeMatchingResult UHandshapeMatchingBlueprintLibrary::matchSegmentToHands
     const bool useVirtualLeafBones,
     const double virtualLeafBoneExtensionCm)
 {
+    return matchSegmentToHandshapesWithWeights(
+        animation, startFrame, endFrame, handshapeAnimations, evaluationOptions, settings,
+        matchingMethod, descriptorMethod, boneMapping, useVirtualLeafBones,
+        virtualLeafBoneExtensionCm, {1.0, 1.0, 1.0, 1.0, 1.0});
+}
+
+FHandshapeMatchingResult UHandshapeMatchingBlueprintLibrary::matchSegmentToHandshapesWithWeights(
+    const UAnimSequenceBase* animation,
+    const int32 startFrame,
+    const int32 endFrame,
+    const TArray<UAnimSequenceBase*>& handshapeAnimations,
+    FAnimPoseEvaluationOptions evaluationOptions,
+    const FHandshapeSegmentationSettings& settings,
+    const EHandshapeMatchingMethod matchingMethod,
+    const EHandshapeDescriptorMethod descriptorMethod,
+    const FHandshapeBoneMapping& boneMapping,
+    const bool useVirtualLeafBones,
+    const double virtualLeafBoneExtensionCm,
+    const FHandshapeDescriptorBlockWeights& descriptorBlockWeights)
+{
     FHandshapeMatchingResult result;
     if (animation == nullptr)
     {
@@ -587,7 +611,8 @@ FHandshapeMatchingResult UHandshapeMatchingBlueprintLibrary::matchSegmentToHands
             matchingMethod,
             boneMapping,
             useVirtualLeafBones,
-            virtualLeafBoneExtensionCm);
+            virtualLeafBoneExtensionCm,
+            descriptorBlockWeights);
     }
 
     std::vector<Eigen::Quaterniond> inputPose;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <vector>
 
 namespace handshapeSegmentationBridge
@@ -77,5 +78,6 @@ std::vector<Match> matchHandSkeletonTracks(
     int inputStartFrame,
     int inputEndFrame,
     MatchingMethod method,
+    const std::array<double, 5>& blockWeights,
     HandSkeletonMatchDiagnostics* diagnostics);
 }

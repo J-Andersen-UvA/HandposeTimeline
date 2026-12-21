@@ -3055,6 +3055,16 @@ TArray<FHandshapeCandidate> SHandposeTimelineWidget::getCandidatesForSegment(
     const FHandposeTimelineSegment& segment,
     FString& errorMessage) const
 {
+    if (const UHandposeTimelineConfig* config = loadedConfig.Get();
+        config && config->descriptorMethod == EHandshapeDescriptorMethod::HandSkeleton &&
+        (!cachedDescriptorBlockWeights.IsSet() ||
+            cachedDescriptorBlockWeights.GetValue() != config->descriptorBlockWeights))
+    {
+        cachedCandidates.Reset();
+        cachedCandidateErrors.Reset();
+        cachedDescriptorBlockWeights = config->descriptorBlockWeights;
+    }
+
     const FString cacheKey = FString::Printf(
         TEXT("%d:%d:%d"),
         static_cast<int32>(handSide),
@@ -3219,7 +3229,7 @@ TArray<FHandshapeCandidate> SHandposeTimelineWidget::buildCandidatesForSegment(
     }
 
     const FHandshapeMatchingResult matchingResult =
-        UHandshapeMatchingBlueprintLibrary::matchSegmentToHandshapes(
+        UHandshapeMatchingBlueprintLibrary::matchSegmentToHandshapesWithWeights(
             matchingAnimation,
             segment.startFrame,
             segment.endFrame,
@@ -3230,7 +3240,8 @@ TArray<FHandshapeCandidate> SHandposeTimelineWidget::buildCandidatesForSegment(
             config->descriptorMethod,
             config->getBoneMapping(matchingSide),
             config->useVirtualLeafBones,
-            config->virtualLeafBoneExtensionCm);
+            config->virtualLeafBoneExtensionCm,
+            config->descriptorBlockWeights);
     if (!matchingResult.success)
     {
         errorMessage = matchingResult.errorMessage;
